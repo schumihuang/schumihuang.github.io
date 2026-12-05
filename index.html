@@ -299,6 +299,24 @@
     .pub .badge{justify-self:start;}
     .award{grid-template-columns:64px 1fr;}
   }
+
+  /* Reveal a stationary dot grid behind the content near the pointer. */
+  @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference){
+    section, footer{position:relative;isolation:isolate;}
+    .dot-field{
+      position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none;
+      --dot-color:rgba(114,92,52,.43);
+    }
+    .hero .dot-field,.contact .dot-field,footer .dot-field{--dot-color:rgba(242,209,150,.66);}
+    .dot-light{
+      position:absolute;left:0;top:0;width:288px;height:288px;opacity:0;
+      background-image:radial-gradient(circle,var(--dot-color) 1.2px,transparent 1.7px);
+      background-size:16px 16px;
+      mask-image:radial-gradient(circle closest-side,#000 0%,rgba(0,0,0,.78) 40%,transparent 100%);
+      transition:opacity .22s ease-out;
+    }
+    .dot-light.active{opacity:1;}
+  }
 </style>
 </head>
 <body>
@@ -952,6 +970,61 @@
     });
   }, { threshold: 0.12 });
   document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+
+<script>
+(() => {
+  const enabled = matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const lights = new Map();
+  let active, frame, pointer;
+
+  function hide() {
+    active?.classList.remove('active');
+    active = pointer = null;
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+
+  function draw() {
+    frame = 0;
+    const {x, y} = pointer;
+    const section = document.elementFromPoint(x, y)?.closest('section, footer');
+    if (!section) { hide(); return; }
+    let light = lights.get(section);
+    if (!light) {
+      const field = document.createElement('div');
+      field.className = 'dot-field';
+      field.setAttribute('aria-hidden', 'true');
+      light = document.createElement('div');
+      light.className = 'dot-light';
+      field.append(light);
+      section.append(field);
+      lights.set(section, light);
+    }
+    if (light !== active) active?.classList.remove('active');
+    active = light;
+    const rect = section.getBoundingClientRect();
+    const left = Math.round(x - rect.left - 144);
+    const top = Math.round(y - rect.top - 144);
+    light.style.transform = `translate(${left}px,${top}px)`;
+    light.style.backgroundPosition = `${-left % 16}px ${-top % 16}px`;
+    light.classList.add('active');
+  }
+
+  function schedule() {
+    if (pointer && !frame) frame = requestAnimationFrame(draw);
+  }
+  window.addEventListener('pointermove', event => {
+    if (!enabled.matches || event.pointerType !== 'mouse') { hide(); return; }
+    pointer = {x:event.clientX, y:event.clientY};
+    schedule();
+  }, {passive:true});
+  window.addEventListener('scroll', schedule, {passive:true});
+  window.addEventListener('resize', schedule);
+  document.documentElement.addEventListener('pointerleave', hide);
+  window.addEventListener('blur', hide);
+  enabled.addEventListener('change', hide);
+})();
 </script>
 </body>
 </html>
